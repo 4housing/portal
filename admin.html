@@ -205,6 +205,7 @@ const SECCIONES = {
   ],
   rrhh: [
     { id: 'importar', label: 'Importar informes (sueldos)' },
+    { id: 'autorizar', label: 'Autorizar solicitudes (supervisor)' },
   ],
   logistica: [], // sin app publicada todavía
 };
@@ -231,7 +232,7 @@ const SENSIBLE_DEFAULT = {
   labocomercial: new Set(['actividad']),
   adminfin: new Set(['tareas_todas']), // supervisión de tareas: se habilita a mano
   eerr: new Set(['costeos']), // resultado real por proyecto: solo a quien Dirección se lo habilite
-  rrhh: new Set(['importar']), // sueldos y liquidaciones: solo a quien Dirección se lo habilite
+  rrhh: new Set(['importar', 'autorizar']), // sueldos y liquidaciones / autorizar solicitudes de operarios: solo a quien Dirección se lo habilite
 };
 
 // Acceso efectivo (para pintar la matriz) a partir del rol + permisos guardados.
