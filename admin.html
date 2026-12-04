@@ -81,6 +81,18 @@
   .estado-linea{font-size:.8rem;margin-top:.5rem;min-height:1.1em;}
   .estado-linea.ok{color:var(--ok);} .estado-linea.err{color:var(--err);}
   .footer-note{font-size:.78rem;color:var(--ink-faint);margin-top:1.5rem;}
+  /* Filtro por app (selector junto al buscador + cuadro resumen de esa app) */
+  .buscador.con-app{display:flex;gap:.5rem;align-items:center;}
+  .buscador.con-app select{flex:0 0 auto;max-width:45%;padding:.55rem .6rem;font-size:.95rem;border:1px solid var(--ink-faint);border-radius:9px;}
+  .buscador.con-app input{flex:1 1 auto;width:auto;min-width:0;}
+  .resumen-app{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:.8rem 1rem;margin-bottom:1rem;overflow-x:auto;}
+  .resumen-app h2{font-size:.95rem;margin:0 0 .5rem;}
+  .resumen-app table{width:100%;border-collapse:collapse;font-size:.8rem;}
+  .resumen-app th{text-align:left;font-size:.68rem;text-transform:uppercase;letter-spacing:.03em;color:var(--ink-soft);border-bottom:1px solid var(--line);padding:.3rem .5rem;}
+  .resumen-app td{border-bottom:1px solid var(--line);padding:.35rem .5rem;vertical-align:top;}
+  .resumen-app tr.fila-u{cursor:pointer;} .resumen-app tr.fila-u:hover td{background:var(--accent-soft);}
+  .resumen-app tr.inactivo td{color:var(--ink-faint);}
+  .resumen-app .nada{color:var(--ink-faint);}
 </style>
 </head>
 <body>
@@ -288,20 +300,71 @@ function render(){
         + '<b>Dirección</b> es control total en todas las apps. '
         + 'Los cambios rigen desde la próxima carga de cada app. '
         + '<i>Nota: ya aplican estos accesos en vivo <b>Planificación, Diseño, Comercial, LABO, Administración y Finanzas y Compras</b> (ocultan lo que no se puede ver y bloquean lo que no se puede editar, incluso a nivel base de datos en Tesorería). <b>EERR</b> ya oculta las solapas y bloquea las cargas según Ver / Editar (todavía no a nivel base de datos).</i></div>';
-  h += '<div class="buscador"><input id="buscarUsuario" type="search" placeholder="🔎 Buscar usuario por nombre o email…" value="' + esc(filtroUsuarios) + '" oninput="onBuscar(this.value)" autocomplete="off"></div>';
+  h += '<div class="buscador con-app">' + selectorApp()
+     + '<input id="buscarUsuario" type="search" placeholder="🔎 Buscar usuario por nombre o email…" value="' + esc(filtroUsuarios) + '" oninput="onBuscar(this.value)" autocomplete="off"></div>';
   h += '<div id="lista"></div>';
   $main.innerHTML = h;
   pintarLista();
 }
 let filtroUsuarios = '';
 function onBuscar(v){ filtroUsuarios = v; pintarLista(); }
+// ── Filtro por app ─────────────────────────────────────────────────────────
+// Elegida una app: solo se listan los usuarios con acceso a ella (los que la tienen asignada
+// + dirección, que ve todo), arriba va un cuadro resumen (rol / qué ve / qué edita) y en cada
+// tarjeta se muestra solo el bloque de esa app. Es solo de pantalla: no cambia permisos.
+// Vive en una variable (como el buscador) para que sobreviva al render() que sigue a cada cambio.
+let filtroApp = '';
+function onFiltroApp(v){ filtroApp = v; pintarLista(); }
+function tieneApp(u, sector){ return !!u.es_direccion || (u.perfiles_sector || []).some(s => s.sector === sector); }
+function selectorApp(){
+  const n = s => USUARIOS.filter(u => tieneApp(u, s)).length;
+  return '<select id="filtroApp" title="Ver solo los usuarios con acceso a una app" onchange="onFiltroApp(this.value)">'
+    + '<option value="">Todas las apps</option>'
+    + SECTORES.map(s => '<option value="' + s + '"' + (s === filtroApp ? ' selected' : '') + '>' + esc(SECTOR_LBL[s] || s) + ' (' + n(s) + ')</option>').join('')
+    + '</select>';
+}
+function irAUsuario(uid){ const el = document.getElementById('u-' + uid); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+function resumenApp(sector, lista){
+  const cat = SECCIONES[sector] || [];
+  const lbl = id => { const s = cat.find(x => x.id === id); return s ? s.label : id; };
+  const filas = lista.map(u => {
+    let rol, ve, edita, extras = '';
+    if (u.es_direccion) {
+      rol = '★ Dirección'; ve = 'todo'; edita = 'todo';
+    } else {
+      const s = (u.perfiles_sector || []).find(x => x.sector === sector) || {};
+      const { ver, editar } = accesoEfectivo(sector, s.cargo || '', s.permisos);
+      rol = ROL_LBL[s.cargo] || s.cargo || '—';
+      ve = !cat.length ? 'acceso a la app' : (ver.length === cat.length ? 'todo' : (ver.length ? ver.map(lbl).join(', ') : '<span class="nada">nada</span>'));
+      edita = !cat.length ? (ROLES_SOLO_VER.has(s.cargo) ? '<span class="nada">nada</span>' : 'según rol') : (editar.length && editar.length === cat.length ? 'todo' : (editar.length ? editar.map(lbl).join(', ') : '<span class="nada">nada</span>'));
+      const p = s.permisos || {};
+      const ex = [];
+      if (sector === 'labocomercial' && p.edita_costos === true) ex.push('Edita costos');
+      if (sector === 'compras') COMPRAS_FLAGS.forEach(f => { if (p[f.key] === true) ex.push(f.label); });
+      extras = ex.join(', ');
+    }
+    return '<tr class="fila-u' + (u.activo ? '' : ' inactivo') + '" onclick="irAUsuario(\'' + u.id + '\')" title="Ir a la tarjeta">'
+      + '<td><b>' + esc(u.nombre || '(sin nombre)') + '</b><br><span class="u-email">' + esc(u.email) + '</span></td>'
+      + '<td>' + esc(rol) + (u.activo ? '' : '<br><span class="pill off">INACTIVO</span>') + '</td>'
+      + '<td>' + ve + '</td><td>' + edita + '</td><td>' + (esc(extras) || '<span class="nada">—</span>') + '</td></tr>';
+  }).join('');
+  return '<div class="resumen-app"><h2>' + esc(SECTOR_LBL[sector] || sector) + ' · quién tiene acceso</h2>'
+    + '<table><thead><tr><th>Usuario</th><th>Rol</th><th>Ve</th><th>Edita</th><th>Permisos extra</th></tr></thead><tbody>'
+    + filas + '</tbody></table></div>';
+}
 function pintarLista(){
   const cont = document.getElementById('lista'); if (!cont) return;
   const q = (filtroUsuarios || '').trim().toLowerCase();
-  const lista = q ? USUARIOS.filter(u => (u.nombre || '').toLowerCase().includes(q) || (u.email || '').toLowerCase().includes(q)) : USUARIOS;
-  if (!lista.length) { cont.innerHTML = '<p class="msg">Ningún usuario coincide con «' + esc(filtroUsuarios) + '».</p>'; return; }
-  cont.innerHTML = lista.map(u => tarjetaUsuario(u)).join('')
-    + '<div style="font-size:.75rem;color:var(--ink-faint);margin:.6rem 0 0">' + lista.length + (q ? ' de ' + USUARIOS.length : '') + ' usuario' + (lista.length === 1 ? '' : 's') + '</div>';
+  let lista = q ? USUARIOS.filter(u => (u.nombre || '').toLowerCase().includes(q) || (u.email || '').toLowerCase().includes(q)) : USUARIOS;
+  if (filtroApp) lista = lista.filter(u => tieneApp(u, filtroApp));
+  if (!lista.length) {
+    cont.innerHTML = '<p class="msg">' + (filtroApp && !q ? 'Nadie tiene acceso a ' + esc(SECTOR_LBL[filtroApp] || filtroApp) + '.' : 'Ningún usuario coincide con «' + esc(filtroUsuarios) + '»' + (filtroApp ? ' en ' + esc(SECTOR_LBL[filtroApp] || filtroApp) : '') + '.') + '</p>';
+    return;
+  }
+  const filtrado = q || filtroApp;
+  cont.innerHTML = (filtroApp ? resumenApp(filtroApp, lista) : '')
+    + lista.map(u => tarjetaUsuario(u, filtroApp)).join('')
+    + '<div style="font-size:.75rem;color:var(--ink-faint);margin:.6rem 0 0">' + lista.length + (filtrado ? ' de ' + USUARIOS.length : '') + ' usuario' + (lista.length === 1 ? '' : 's') + '</div>';
 }
 
 function opcionesRol(sector, actual){
@@ -371,10 +434,14 @@ function bloqueSector(u, s){
     + '</div>';
 }
 
-function tarjetaUsuario(u){
+function tarjetaUsuario(u, soloSector){
   const sectores = (u.perfiles_sector || []).slice()
     .sort((a,b) => a.sector.localeCompare(b.sector));
-  const bloques = sectores.map(s => bloqueSector(u, s)).join('');
+  // Con filtro por app: solo el bloque de esa app (las demás siguen guardadas, solo no se muestran).
+  const visibles = soloSector ? sectores.filter(s => s.sector === soloSector) : sectores;
+  let bloques = visibles.map(s => bloqueSector(u, s)).join('');
+  if (soloSector && !bloques && u.es_direccion)
+    bloques = '<div class="mx-note">Dirección: ve y edita todo en ' + esc(SECTOR_LBL[soloSector] || soloSector) + ' (no necesita la app asignada).</div>';
 
   const usados = sectores.map(s => s.sector);
   const disponibles = SECTORES.filter(s => usados.indexOf(s) < 0);
@@ -386,7 +453,7 @@ function tarjetaUsuario(u){
       + '<span class="agregar-hint">(arranca como «solo visión»)</span></div>'
     : '';
 
-  return '<div class="usuario">'
+  return '<div class="usuario" id="u-' + u.id + '">'
     + '<div class="u-head">'
     +   '<span class="u-nombre">' + esc(u.nombre || '(sin nombre)') + '</span>'
     +   '<span class="u-email">' + esc(u.email) + '</span>'
