@@ -164,16 +164,19 @@ const SECCIONES = {
     { id: 'opps', label: 'Oportunidades' }, { id: 'prosp', label: 'Prospección' },
     { id: 'clients', label: 'Clientes' }, { id: 'audit', label: 'Actividad' },
     { id: 'cierres', label: 'Cierres mensuales' },
+    { id: 'master_costos', label: '🔒 Master de costos · aprobar', soloVer: true },
   ],
   labocomercial: [
     { id: 'pipeline', label: 'Pipeline' }, { id: 'prospectos', label: 'Prospectos' },
     { id: 'analisis', label: 'Análisis' }, { id: 'seguimiento', label: 'Seguimiento' },
     { id: 'actividad', label: 'Actividad (auditoría)' }, { id: 'cotizador', label: 'Cotizador' },
+    { id: 'master_costos', label: '🔒 Master de costos · aprobar', soloVer: true },
   ],
   diseno: [
     { id: 'dash', label: 'Dashboard' }, { id: 'proj', label: 'Proyectos' },
     { id: 'desvios', label: 'Desvíos & NC' }, { id: 'actividad', label: 'Actividad' },
     { id: 'audit', label: 'Auditoría IA' },
+    { id: 'master_costos', label: '🔒 Master de costos · ver y comentar', soloVer: true },
   ],
   planificacion: [
     { id: 'dash', label: 'Dashboard' }, { id: 'proyectos', label: 'Proyectos' },
@@ -192,6 +195,7 @@ const SECCIONES = {
     { id: 'mantenimiento', label: 'Mantenimiento' }, { id: 'logistica', label: 'Logística' },
     { id: 'diccionarios', label: 'Diccionarios' }, { id: 'indices', label: 'Índices' },
     { id: 'precios', label: 'Actualización de precios' },
+    { id: 'master_costos', label: '🔒 Master de costos (editar = cargar precios y versiones)' },
   ],
   eerr: [
     { id: 'eerr', label: 'Estado de Resultados' }, { id: 'pto', label: 'Presupuesto · Estructura' },
@@ -229,11 +233,19 @@ const COMPRAS_FLAGS = [
 // habilita a mano. (Actividad además es admin-only dentro de la app.)
 const SENSIBLE_DEFAULT = {
   planificacion: new Set(['personal', 'traslados', 'actividad']),
-  labocomercial: new Set(['actividad']),
+  labocomercial: new Set(['actividad', 'master_costos']),
+  fhcomercial: new Set(['master_costos']),
+  diseno: new Set(['master_costos']),
+  compras: new Set(['master_costos']),
   adminfin: new Set(['tareas_todas']), // supervisión de tareas: se habilita a mano
   eerr: new Set(['costeos']), // resultado real por proyecto: solo a quien Dirección se lo habilite
   rrhh: new Set(['importar', 'autorizar']), // sueldos y liquidaciones / autorizar solicitudes de operarios: solo a quien Dirección se lo habilite
 };
+// Secciones que NUNCA se dan por defecto: ni a usuarios históricos (sin listas),
+// ni al pasar a Admin. Solo se habilitan tildándolas a mano, persona por persona.
+// Master de costos: ver en cualquier sector · editar en Compras · aprobar = ver en
+// LABO o Comercial 4H (lo exige también la base: compras_mc_puede_* en SQL 171).
+const SOLO_A_MANO = new Set(['master_costos']);
 
 // Acceso efectivo (para pintar la matriz) a partir del rol + permisos guardados.
 // Si no hay listas guardadas se usan defaults: ver = todo; editar = todo si admin,
@@ -245,7 +257,7 @@ function accesoEfectivo(sector, cargo, permisos){
   let ver = Array.isArray(perm.ver) ? perm.ver.slice() : null;
   let editar = Array.isArray(perm.editar) ? perm.editar.slice() : null;
   if (!ver) {
-    ver = cat.map(s => s.id);
+    ver = cat.map(s => s.id).filter(id => !SOLO_A_MANO.has(id));
     // EERR: sin listas guardadas, la app no muestra Costeos (sensible); la matriz refleja lo mismo.
     if (sector === 'eerr') ver = ver.filter(id => !SENSIBLE_DEFAULT.eerr.has(id));
     // RRHH: sin listas guardadas, la app no muestra Importar informes (sueldos); la matriz refleja lo mismo.
@@ -398,7 +410,7 @@ function bloqueSector(u, s){
           const base = "'" + u.id + "','" + s.sector + "','" + sec.id + "'";
           return '<div class="mx-row"><span>' + esc(sec.label) + '</span>'
             + '<span><input type="checkbox" ' + (v ? 'checked' : '') + ' onchange="toggleAcceso(' + base + ",'ver',this.checked)\"></span>"
-            + '<span><input type="checkbox" ' + (e ? 'checked' : '') + (esLector ? ' disabled title="Solo visión no edita"' : '')
+            + '<span><input type="checkbox" ' + (e ? 'checked' : '') + (esLector ? ' disabled title="Solo visión no edita"' : (sec.soloVer ? ' disabled title="En esta app alcanza con Ver"' : ''))
             + ' onchange="toggleAcceso(' + base + ",'editar',this.checked)\"></span></div>";
         }).join('')
       + '</div>';
@@ -515,8 +527,8 @@ async function cambiarRol(uid, sector, rol){
   const cat = (SECCIONES[sector] || []).map(s => s.id);
   const sens = SENSIBLE_DEFAULT[sector] || new Set();
   const prev = fila.permisos || {};
-  let ver = Array.isArray(prev.ver) ? prev.ver.slice() : (rol === 'admin' ? cat.slice() : cat.filter(id => !sens.has(id)));
-  if (rol === 'admin') ver = cat.slice(); // admin ve todo
+  let ver = Array.isArray(prev.ver) ? prev.ver.slice() : (rol === 'admin' ? cat.filter(id => !SOLO_A_MANO.has(id)) : cat.filter(id => !sens.has(id)));
+  if (rol === 'admin') ver = cat.filter(id => !SOLO_A_MANO.has(id) || ver.indexOf(id) >= 0); // admin ve todo (salvo lo que va a mano)
   const verSet = new Set(ver);
   let editar;
   if (ROLES_SOLO_VER.has(rol)) editar = [];                         // solo visión: no edita
