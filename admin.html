@@ -205,6 +205,7 @@ const SECCIONES = {
   adminfin: [
     { id: 'solicitudes', label: 'Solicitudes de pago' }, { id: 'cuy', label: 'Contabilidad UY' },
     { id: 'cobranzas', label: 'Cobranzas (ventas ganadas, pagos, plan de cobro)' },
+    { id: 'flujo', label: 'Flujo de fondos (bancos, proyección y escenarios)' },
     { id: 'tareas', label: 'Tareas (las propias · editar = crear y asignar)' },
     { id: 'tareas_todas', label: 'Tareas · ver todas (supervisión)' },
   ],
@@ -238,7 +239,7 @@ const SENSIBLE_DEFAULT = {
   fhcomercial: new Set(['master_costos']),
   diseno: new Set(['master_costos']),
   compras: new Set(['master_costos']),
-  adminfin: new Set(['tareas_todas']), // supervisión de tareas: se habilita a mano
+  adminfin: new Set(['tareas_todas', 'flujo']), // supervisión de tareas y flujo de fondos: se habilitan a mano
   eerr: new Set(['costeos']), // resultado real por proyecto: solo a quien Dirección se lo habilite
   rrhh: new Set(['importar', 'autorizar']), // sueldos y liquidaciones / autorizar solicitudes de operarios: solo a quien Dirección se lo habilite
 };
